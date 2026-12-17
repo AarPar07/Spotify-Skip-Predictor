@@ -1,0 +1,15 @@
+# virtual environment
+.venv/
+
+# private raw data and the generated database
+data/
+*.duckdb
+*.duckdb.wal
+
+# python cache
+__pycache__/
+*.pyc
+
+# OS / editor noise
+.vscode/
+.DS_Store
