@@ -1,22 +1,22 @@
 # Spotify Skip Prediction
 
-End-to-end data engineering and ML pipeline predicting whether a Spotify track will be skipped using 2+ years of Extended Streaming History.
+This project uses over two years of my Spotify Extended Streaming History to predict whether a song will be skipped before it finishes.
 
 ![Model Results](reports/model_results.png)
 
-## Data
-- Source: Spotify Extended Streaming History (Streaming_History_Audio_2025.json, Streaming_History_Audio_2026.json)
-- Cleaned dataset: 21,776 music streams across 1,869 sessions (60.43% skip rate)
-- Raw JSON files and data/spotify.duckdb are gitignored. IP addresses, podcasts, and null/glitch rows are dropped during ingestion.
+## Data and Pipeline
 
-## Pipeline
-1. Ingestion (sql/01_ingest.sql, src/02_build_db.py): loads raw JSONs into DuckDB and filters to clean music streams.
-2. Feature engineering (sql/02_features.sql, src/03_build_features.py): computes leak-free session features using SQL window functions (ROWS BETWEEN ... AND 1 PRECEDING), including 30-minute sessionization, track_in_session_num, is_session_start, rolling_skip_rate_5, artist_prior_plays, and artist_prior_skip_rate.
-3. Modeling (src/04_train_baseline.py, src/05_train_lgbm.py, src/06_plot_results.py): compares Logistic Regression and regularized LightGBM on a chronological 80/20 split (17,420 train / 4,356 test).
+The raw exports are Streaming_History_Audio_2025.json and Streaming_History_Audio_2026.json. After removing podcasts, glitch rows, and IP addresses in sql/01_ingest.sql and src/02_build_db.py, the DuckDB database holds 21,776 music streams across 1,869 listening sessions with a 60.43% skip rate. The raw files and database stay ignored in Git so no personal data is uploaded.
 
-## Key Findings
-- Target leakage: Spotify's ts field records track end time, not start time. Calculating gaps directly from played_at leaked ms_played and inflated LightGBM AUC to 0.9038. Switching to estimated start times (played_at - ms_played) brought it to 0.7459.
-- Overfitting: raw and log-transformed gap durations caused LightGBM to split on sub-second logging noise (0.8529 train AUC vs 0.7521 test AUC). Dropping that feature and low-gain flags (is_offline, is_incognito, is_weekend) closed the train/test gap to under 0.01.
+In sql/02_features.sql and src/03_build_features.py, SQL window functions build session and history features using only past rows. These include 30-minute session grouping, track position in the session, whether a track starts a session, rolling skip rate over the last 5 tracks, and prior play count and skip rate per artist.
+
+The models in src/04_train_baseline.py, src/05_train_lgbm.py, and src/06_plot_results.py use a chronological 80/20 split with 17,420 training rows and 4,356 test rows so future listens never leak into training.
+
+## Fixes Along the Way
+
+Early on, LightGBM reached a 0.9038 ROC AUC because Spotify logs track end times instead of start times. Taking the difference between consecutive end times leaked track duration into the gap feature. Switching to estimated start times by subtracting ms_played dropped the test AUC to a realistic 0.7459.
+
+Even after that fix, LightGBM still overfit the gap feature by splitting on sub-second logging noise, scoring 0.8529 on train and 0.7521 on test. Dropping the gap duration feature along with is_offline, is_incognito, and is_weekend closed the train/test gap to under 0.01.
 
 ## Results (Chronological Test Set)
 - Logistic Regression (final features): ROC AUC 0.7690
