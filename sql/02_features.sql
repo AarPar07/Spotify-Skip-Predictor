@@ -51,6 +51,10 @@ SELECT
     CASE WHEN EXTRACT(DOW FROM played_at) IN (0, 6) THEN 1 ELSE 0 END AS is_weekend,
     -- Session-level features
     time_since_last_track_sec,
+        -- log scale capped at 1 day so crazy gaps and sub second noise dont mess up splits
+    LN(1 + LEAST(time_since_last_track_sec, 86400)) AS log_gap_sec,
+    CASE WHEN time_since_last_track_sec > 1800 THEN 1 ELSE 0 END AS is_session_start,
+
     ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY played_at) AS track_in_session_num,
     -- Rolling skip rate over the last 5 tracks in this session (strictly BEFORE current track)
     COALESCE(

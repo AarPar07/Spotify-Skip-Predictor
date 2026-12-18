@@ -8,10 +8,11 @@ con = duckdb.connect("data/spotify.duckdb", read_only=True)
 df = con.execute("SELECT * FROM model_features ORDER BY played_at").fetchdf()
 con.close()
 
-num_cols = ["is_shuffle", "is_offline", "is_incognito", "hour_of_day", "is_weekend",
-            "time_since_last_track_sec", "track_in_session_num", "rolling_skip_rate_5",
+num_cols = ["is_shuffle", "hour_of_day", "is_session_start",
+            "track_in_session_num", "rolling_skip_rate_5",
             "artist_prior_plays", "artist_prior_skip_rate"
            ]
+
 cat_cols = ["reason_start", "day_of_week"]
 
 X = df[num_cols + cat_cols].copy()
