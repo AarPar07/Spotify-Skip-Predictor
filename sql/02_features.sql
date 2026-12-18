@@ -1,7 +1,9 @@
 CREATE OR REPLACE TABLE model_features AS
-WITH ordered AS (
+WITH with_times AS (
     SELECT
         played_at,
+        -- ts is when the track ended so subtract ms_played to estimate start time
+        played_at - to_milliseconds(CAST(ms_played AS BIGINT)) AS started_at,
         track_name,
         artist_name,
         track_uri,
@@ -9,13 +11,21 @@ WITH ordered AS (
         CAST(shuffle AS INT) AS is_shuffle,
         CAST(offline AS INT) AS is_offline,
         CAST(incognito_mode AS INT) AS is_incognito,
-        CAST(skipped AS INT) AS is_skipped,
-        -- Seconds since the previous song started
-        COALESCE(
-            EPOCH(played_at - LAG(played_at) OVER (ORDER BY played_at)),
+        CAST(skipped AS INT) AS is_skipped
+    FROM raw_streams
+),
+ordered AS (
+    SELECT
+        *,
+        -- gap between previous song ending and this song starting (no current track duration leaked)
+        GREATEST(
+            COALESCE(
+                EPOCH(started_at - LAG(played_at) OVER (ORDER BY played_at)),
+                0
+            ),
             0
         ) AS time_since_last_track_sec
-    FROM raw_streams
+    FROM with_times
 ),
 sessionized AS (
     SELECT
